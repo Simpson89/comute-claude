@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>환승 시계</title>
+<meta name="description" content="출발역과 도착역을 넣으면 지금 탈 열차와 환승 여유를 보여주는 수도권 지하철 웹앱">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-title" content="환승 시계">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="wrap top">
+  <h1>환승 시계</h1>
+  <p id="status" role="status">시간표 기준</p>
+</header>
+
+<form class="wrap" id="form" autocomplete="off">
+  <div class="sign" id="sign">
+    <label class="st"><span>출발</span><input id="from" aria-label="출발역" enterkeyhint="next" role="combobox" aria-expanded="false" aria-controls="sug"></label>
+    <button type="button" id="swap" aria-label="출발역과 도착역 바꾸기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h14m-4-4 4 4-4 4M20 16H6m4-4-4 4 4 4"/></svg></button>
+    <label class="st"><span>도착</span><input id="to" aria-label="도착역" enterkeyhint="done" role="combobox" aria-expanded="false" aria-controls="sug"></label>
+  </div>
+  <ul id="sug" role="listbox" hidden></ul>
+  <div class="opts">
+    <div class="step"><span>환승 도보</span><button type="button" id="wm" aria-label="환승 도보 1분 줄이기">−</button><output id="walk">4분</output><button type="button" id="wp" aria-label="환승 도보 1분 늘리기">+</button></div>
+    <button type="button" id="day" aria-label="평일 휴일 시간표 바꾸기">평일</button>
+    <label class="time"><span id="tl">지금 출발</span><input type="time" id="at" aria-label="출발 시각 지정"></label>
+    <button type="button" id="nowb" hidden>지금으로</button>
+  </div>
+</form>
+
+<main class="wrap">
+  <section id="hero" aria-live="polite"></section>
+  <section id="board"></section>
+  <section id="list"></section>
+  <details id="live">
+    <summary>실시간 연결 설정</summary>
+    <p>연결 전에는 시간표로 계산해요. 중계 서버 주소를 넣으면 열차의 현재 위치와 지연이 반영돼요. 준비 방법은 <a href="https://github.com/Simpson89/comute-claude#실시간-연결하기">설명서</a>에 있어요.</p>
+    <div class="row"><input id="url" type="url" inputmode="url" placeholder="https://….workers.dev" aria-label="중계 서버 주소"><button type="button" id="save">연결</button></div>
+    <p id="msg" role="status"></p>
+  </details>
+  <footer id="foot"></footer>
+</main>
+<script src="config.js"></script><script src="data.js"></script><script src="core.js"></script><script src="app.js"></script>
+</body>
+</html>

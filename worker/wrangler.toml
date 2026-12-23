@@ -1,0 +1,6 @@
+name = "commute-live"
+main = "worker.js"
+compatibility_date = "2026-10-01"
+
+[vars]
+ALLOW_ORIGIN = "https://simpson89.github.io"

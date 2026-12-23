@@ -53,7 +53,7 @@
   function draw() {
     const nowMs = Date.now(), ck = clock(nowMs), holiday = S.day ?? ck.holiday, start = S.at ?? ck.min;
     const useLive = S.at == null && fetched && nowMs - fetched < 180e3;
-    $('day').textContent = holiday ? '휴일' : '평일'; $('nowb').hidden = S.at == null && S.day == null;
+    for (const b of $('day').children) b.setAttribute('aria-pressed', String((b.dataset.h === '1') === holiday)); $('nowb').hidden = S.at == null && S.day == null;
     $('tl').textContent = S.at == null ? '지금 출발' : `${hhmm(S.at)} 출발`;
     const st = $('status'); st.className = '';
     if (useLive) { st.className = 'on'; st.textContent = `실시간, ${Math.max(0, Math.round((nowMs - fetched) / 1000))}초 전`; }
@@ -137,7 +137,7 @@
   $('swap').addEventListener('click', () => { [S.from, S.to] = [S.to, S.from]; route(); });
   const walk = d => { S.walk = Math.min(20, Math.max(1, S.walk + d)); route(); };
   $('wm').addEventListener('click', () => walk(-1)); $('wp').addEventListener('click', () => walk(1));
-  $('day').addEventListener('click', () => { S.day = !(S.day ?? clock().holiday); S.pick = null; draw(); });
+  $('day').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const h = b.dataset.h === '1'; S.day = h === clock().holiday ? null : h; S.pick = null; draw(); });
   $('at').addEventListener('input', e => { if (!e.target.value) S.at = null; else { const [h, m] = e.target.value.split(':').map(Number); S.at = h * 60 + m + (h < 3 ? 1440 : 0); } S.pick = null; draw(); });
   $('nowb').addEventListener('click', () => { S.at = S.day = S.pick = null; $('at').value = ''; draw(); load(); });
   $('list').addEventListener('click', e => { const b = e.target.closest('.opt'); if (!b) return; const k = b.dataset.k; S.pick = k !== '' && !isNaN(k) && !/^0/.test(k) ? +k : k; draw(); $('hero').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); });

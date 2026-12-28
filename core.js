@@ -107,6 +107,23 @@
     return [...byNo.values()].sort((a, b) => a.eta - b.eta);
   }
 
+  // 이미 leg.from을 떠난 열차가 leg.to에 닿을 예상 시각
+  function ridingTrains(leg, feed, nowMs) {
+    const now = clock(nowMs).min, L = leg.line, out = [];
+    for (const r of feed?.position || []) {
+      if (r.subwayId !== LINES[L][2] || r.directAt === '7') continue;
+      const at = norm(r.statnNm, L), dest = norm(r.statnTnm, L), k = leg.path.indexOf(at), st = r.trainSttus, ts = kst(r.recptnDt);
+      if (k < 0 || !ts || nowMs - ts > 15 * 6e4) continue;
+      if (k === 0 && st !== '2') continue; // 아직 출발 전
+      if (k === leg.path.length - 1 && st === '2') continue; // 이미 도착
+      if (L === '2') { if (+r.updnLine !== leg.updn) continue; }
+      else { const p = linePath(L, leg.from, dest); if (!p || !p.includes(leg.to)) continue; }
+      const eta = pathMin(L, leg.path.slice(k)) + (st === '3' ? 1.2 : st === '0' ? .3 : st === '2' ? -.2 : 0) - (nowMs - ts) / 6e4;
+      if (eta > -1.5) out.push({ no: r.trainNo, arr: now + Math.max(0, eta), dest, at });
+    }
+    return out;
+  }
+
   function schedule(leg, holiday) {
     for (const t of TT) {
       if (t.line !== leg.line) continue;
@@ -119,7 +136,7 @@
   }
 
   const NEAR = 15; // 이 안(분)으로 들어온 열차부터 실시간 예상을 출발 시각으로 씁니다
-  function trainsFor(leg, { now, nowMs, holiday, feed }) {
+  function trainsFor(leg, { now, nowMs, holiday, feed, since = now }) {
     const live = nowMs == null ? [] : liveTrains(leg, feed, nowMs), sc = schedule(leg, holiday);
     const mk = (o, dep) => ({ ...o, dep, arr: dep + leg.min });
     if (!sc) return live.map(t => mk({ kind: 'live', dest: t.dest, at: t.at, no: t.no, express: t.express }, t.eta));
@@ -127,7 +144,15 @@
     sc.forEach((s, i) => { if (s.sched > now - 12) live.forEach((t, j) => { const d = Math.abs(t.eta - s.sched); if (d <= 5 && t.dest === s.dest) pairs.push([d, i, j]); }); });
     const si = {}, lj = {};
     pairs.sort((a, b) => a[0] - b[0]).forEach(([, i, j]) => { if (!(i in si) && !(j in lj)) { si[i] = live[j]; lj[j] = 1; } });
-    const out = [];
+    const out = [], gone = sc.map((s, i) => i).filter(i => !(i in si) && sc[i].sched < now && sc[i].sched >= since - 1e-6);
+    // 지난 열차 중 아직 달리는 열차는 실제 위치로 도착 시각을 보정합니다
+    const ride = {}, used = {}, rl = nowMs == null ? [] : ridingTrains(leg, feed, nowMs);
+    gone.flatMap(i => rl.map((t, j) => [Math.abs(t.arr - sc[i].sched - leg.min), i, j])).filter(([d, i, j]) => d <= 5 && rl[j].dest === sc[i].dest)
+      .sort((a, b) => a[0] - b[0]).forEach(([, i, j]) => { if (!(i in ride) && !(j in used)) { ride[i] = rl[j]; used[j] = 1; } });
+    for (const i of gone) {
+      const s = sc[i], t = ride[i], o = { kind: 'past', dest: s.dest, sched: s.sched, dep: s.sched, arr: s.sched + leg.min };
+      out.push(t ? { ...o, arr: Math.max(t.arr, now), at: t.at, no: t.no, diff: Math.round(t.arr - o.arr) } : o);
+    }
     sc.forEach((s, i) => {
       const t = si[i];
       if (!t) { if (s.sched >= now) out.push(mk({ kind: 'time', dest: s.dest, sched: s.sched }, s.sched)); return; }
@@ -139,8 +164,8 @@
   }
 
   // 첫 열차마다 이어 탈 열차를 붙여 여정 목록을 만듭니다.
-  function plan(legs, { start, walk, feeds = [], nowMs, now, holiday, max = 7 }) {
-    const lists = legs.map((l, i) => trainsFor(l, { now, nowMs, holiday, feed: feeds[i] }));
+  function plan(legs, { start, walk, feeds = [], nowMs, now, holiday, max = 7, bestFrom = start }) {
+    const lists = legs.map((l, i) => trainsFor(l, { now, nowMs, holiday, feed: feeds[i], since: Math.min(start, now) }));
     let first = lists[0].filter(t => t.dep >= start - .01).slice(0, max);
     if (!first.length && !schedule(legs[0], holiday)) first = [{ kind: 'guess', dep: start + 4, arr: start + 4 + legs[0].min }];
     const opts = first.map(f => {
@@ -155,7 +180,8 @@
       return { steps, dep: f.dep, arr: t, total: t - f.dep };
     }).filter(Boolean);
     opts.forEach((o, i) => { o.later = opts.slice(i + 1).filter(p => Math.floor(p.arr) <= Math.floor(o.arr)).at(-1); });
-    const min = Math.min(...opts.map(o => Math.floor(o.arr))), best = opts.filter(o => Math.floor(o.arr) === min).at(-1);
+    const ahead = opts.filter(o => o.dep >= bestFrom - .01), cand = ahead.length ? ahead : opts.slice(-1);
+    const min = Math.min(...cand.map(o => Math.floor(o.arr))), best = cand.filter(o => Math.floor(o.arr) === min).at(-1);
     return { opts, best, lists };
   }
   g.CORE = { STATIONS, linesAt, findRoute, clock, hhmm, plan, trainsFor, schedule, liveTrains, linePath, norm };

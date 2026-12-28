@@ -28,7 +28,7 @@
   <div class="opts">
     <div class="step"><span>환승 도보</span><button type="button" id="wm" aria-label="환승 도보 1분 줄이기">−</button><output id="walk">4분</output><button type="button" id="wp" aria-label="환승 도보 1분 늘리기">+</button></div>
     <div class="seg" id="day" role="group" aria-label="시간표 종류"><button type="button" data-h="0">평일</button><button type="button" data-h="1">휴일</button></div>
-    <label class="time"><span id="tl">지금 출발</span><input type="time" id="at" aria-label="출발 시각 지정"></label>
+    <div class="when"><button type="button" id="tm" aria-label="출발 시각 10분 앞으로">−10분</button><label class="time"><span id="tl">지금</span><input type="time" id="at" aria-label="출발 시각 선택"></label><button type="button" id="tp" aria-label="출발 시각 10분 뒤로">+10분</button></div>
     <button type="button" id="nowb" hidden>지금으로</button>
   </div>
 </form>

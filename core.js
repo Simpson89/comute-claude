@@ -57,7 +57,7 @@
 
   // 한국 시각 기준 운행일. 새벽 3시 전은 전날 운행으로 봅니다.
   function clock(ms = Date.now()) {
-    const k = new Date(ms + 9 * 3600e3); let min = k.getUTCHours() * 60 + k.getUTCMinutes() + k.getUTCSeconds() / 60, day = k;
+    const k = new Date(ms + 9 * 3600e3); let min = k.getUTCHours() * 60 + k.getUTCMinutes() + k.getUTCSeconds() / 60 + k.getUTCMilliseconds() / 6e4, day = k;
     if (min < 180) { min += 1440; day = new Date(k - 864e5); }
     const iso = day.toISOString().slice(0, 10), w = day.getUTCDay();
     return { min, iso, holiday: w === 0 || w === 6 || HOLIDAYS.includes(iso) };
@@ -180,12 +180,12 @@
     gone.forEach((s, g) => {
       if (s.sched < since - 1e-6) return;
       const t = rl[ride[g]], o = { kind: 'past', dest: s.dest, sched: s.sched, dep: s.sched, arr: s.sched + leg.min };
-      out.push(t ? { ...o, arr: Math.max(t.arr, now), at: t.at, no: t.no, diff: Math.round(t.arr - o.arr) } : o);
+      out.push(t ? { ...o, arr: Math.max(t.arr, now), at: t.at, no: t.no, diff: Math.floor(t.arr + 1e-6) - Math.floor(o.arr + 1e-6) } : o);
     });
     sc.forEach((s, i) => {
       const t = si[i];
       if (!t) { if (s.sched >= now) out.push(mk({ kind: 'time', dest: s.dest, sched: s.sched }, s.sched)); return; }
-      out.push(mk({ kind: 'live', dest: s.dest, sched: s.sched, at: t.at, no: t.no, diff: Math.max(0, Math.round(t.eta - s.sched)) }, Math.max(t.eta, s.sched, now)));
+      out.push(mk({ kind: 'live', dest: s.dest, sched: s.sched, at: t.at, no: t.no, diff: Math.max(0, Math.floor(t.eta + 1e-6) - Math.floor(s.sched + 1e-6)) }, Math.max(t.eta, s.sched, now)));
     });
     live.forEach((t, j) => { if (!hit[j]) out.push(mk({ kind: 'live', dest: t.dest, at: t.at, no: t.no }, t.eta)); });
     return out.sort((a, b) => a.dep - b.dep);

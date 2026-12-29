@@ -58,7 +58,7 @@
     if (tt && S.back) start = Math.min(start, tt.filter(x => x.sched < from).slice(-S.back)[0]?.sched ?? start);
     if (typeof S.pick === 'number' && S.pick < start) start = S.pick;
     const useLive = today && (S.at == null || Math.abs(S.at - ck.min) <= 90) && fetched && nowMs - fetched < 180e3;
-    for (const b of $('day').children) b.setAttribute('aria-pressed', String((b.dataset.h === '1') === holiday)); $('nowb').hidden = S.at == null && S.day == null;
+    for (const b of $('day').children) b.setAttribute('aria-pressed', String((b.dataset.h === '1') === holiday)); $('nowb').disabled = S.at == null && S.day == null;
     $('tl').innerHTML = `<b>${hhmm(from)}</b> ${S.at == null ? '지금' : '부터'}`; if (document.activeElement !== $('at')) $('at').value = hhmm(from);
     const st = $('status'); st.className = '';
     if (useLive) { st.className = 'on'; st.textContent = `실시간, ${Math.max(0, Math.round((nowMs - fetched) / 1000))}초 전`; }
@@ -150,8 +150,17 @@
   $('day').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const h = b.dataset.h === '1'; S.day = h === clock().holiday ? null : h; reset(); });
   $('at').addEventListener('input', e => { if (!e.target.value) S.at = null; else { const [h, m] = e.target.value.split(':').map(Number); S.at = h * 60 + m + (h < 3 ? 1440 : 0); } reset(); });
   const reset = () => { S.pick = null; S.back = S.more = 0; draw(); load(); };
-  const shift = d => { S.at = Math.min(1500, Math.max(300, fl(S.at ?? clock().min) + d * 10)); reset(); };
-  $('tm').addEventListener('click', () => shift(-1)); $('tp').addEventListener('click', () => shift(1));
+  const shift = d => { S.at = Math.min(1500, Math.max(300, fl(S.at ?? clock().min) + d)); S.pick = null; S.back = S.more = 0; draw(); clearTimeout(lt); lt = setTimeout(load, 600); };
+  let lt = 0;
+  // 누르면 1분, 꾹 누르면 계속 이동
+  for (const [id, d] of [['tm', -1], ['tp', 1]]) {
+    const b = $(id); let t = 0, held = false;
+    const stop = () => { clearTimeout(t); t = 0; };
+    b.addEventListener('pointerdown', e => { if (e.button) return; held = false; const go = () => { held = true; shift(d); t = setTimeout(go, 90); }; t = setTimeout(go, 450); });
+    for (const n of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(n, stop);
+    b.addEventListener('contextmenu', e => e.preventDefault());
+    b.addEventListener('click', () => { if (held) held = false; else shift(d); });
+  }
   $('nowb').addEventListener('click', () => { S.at = S.day = null; reset(); });
   $('list').addEventListener('click', e => { const g = e.target.closest('.more'); if (g) { S[g.dataset.go] += 5; draw(); return; } const b = e.target.closest('.opt'); if (!b) return; const k = b.dataset.k; S.pick = k !== '' && !isNaN(k) && !/^0/.test(k) ? +k : k; draw(); $('hero').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); });
   $('url').value = url;

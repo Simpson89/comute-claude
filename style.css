@@ -32,6 +32,8 @@ form{position:relative}
 .time:focus-within{outline:3px solid var(--c2)}
 
 .step,.seg{flex:1 1 auto;justify-content:center}
+button{touch-action:manipulation}#nowb:disabled{color:var(--mute);opacity:.5;cursor:default}
+.when button{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;min-width:64px}
 .when{display:flex;flex:1 1 220px;background:var(--soft);border-radius:12px}.when button{background:none;padding:0 12px;white-space:nowrap}
 .when .time{flex:1;justify-content:center;white-space:nowrap}.time b{font-weight:700;border-bottom:2px solid var(--c2)}.time span{padding:0 6px}
 .more{width:100%;margin-top:12px}.more+#rows{margin-top:10px}#rows+.more{margin-top:10px}

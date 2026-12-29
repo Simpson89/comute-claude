@@ -1,5 +1,5 @@
 {
-  const { STATIONS, linesAt, findRoute, clock, hhmm, plan, trainsFor, norm } = CORE, { LINES, ARR_NAME } = DATA;
+  const { STATIONS, linesAt, findRoute, clock, hhmm, plan, trainsFor, norm } = CORE, { LINES, ARR_NAME, SHUTTLE } = DATA;
   const $ = i => document.getElementById(i), REFRESH = 20;
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { } } };
@@ -7,7 +7,8 @@
   const ok = s => linesAt[s] ? s : null;
   const S = {
     from: ok(qs.get('from')) || ok(saved.from) || '킨텍스', to: ok(qs.get('to')) || ok(saved.to) || '선바위',
-    walk: Math.min(20, Math.max(1, parseInt(qs.get('walk') || saved.walk, 10) || 4)), day: null, at: null, pick: null, back: 0, more: 0
+    walk: Math.min(20, Math.max(1, parseInt(qs.get('walk') || saved.walk, 10) || 4)), day: null, at: null, pick: null, back: 0, more: 0,
+    sw: Math.min(15, Math.max(1, parseInt(saved.sw, 10) || 3)), sr: Math.min(60, Math.max(3, parseInt(saved.sr, 10) || 15)) // 셔틀까지 도보, 셔틀 이동 시간
   };
   let legs = null, feeds = [], url = (store.get('live') || window.LIVE_URL || '').replace(/\/+$/, ''), fetched = 0, err = '', busy = 0;
   const bare = s => s.replace(/\(.*$/, ''), stn = s => /역$/.test(bare(s)) ? bare(s) : bare(s) + '역';
@@ -16,12 +17,13 @@
   const dur = m => { m = Math.round(m); return m >= 60 ? `${Math.floor(m / 60)}시간${m % 60 ? ' ' + m % 60 + '분' : ''}` : `${m}분`; };
   const fl = m => Math.floor(m + 1e-6);
 
+  const keep = () => store.set('trip', JSON.stringify({ from: S.from, to: S.to, walk: S.walk, sw: S.sw, sr: S.sr }));
   function route() {
     legs = findRoute(S.from, S.to, S.walk); feeds = []; fetched = 0; S.pick = null; S.back = S.more = 0;
     $('from').value = bare(S.from); $('to').value = bare(S.to); $('walk').textContent = S.walk + '분';
     const c = legs ? [LINES[legs[0].line][1], LINES[legs.at(-1).line][1]] : ['#8a909c', '#8a909c'];
     document.documentElement.style.setProperty('--c1', c[0]); document.documentElement.style.setProperty('--c2', c[1]);
-    store.set('trip', JSON.stringify({ from: S.from, to: S.to, walk: S.walk }));
+    keep();
     try { history.replaceState(null, '', `?from=${encodeURIComponent(S.from)}&to=${encodeURIComponent(S.to)}&walk=${S.walk}`); } catch { }
     draw(); load();
   }
@@ -70,13 +72,15 @@
     else if (err && url && today && S.at == null) { st.className = 'bad'; st.textContent = '실시간 끊김, 시간표 기준'; }
     else st.textContent = '시간표 기준';
     $('msg').textContent = !url ? '' : err ? err : useLive ? '연결됐어요.' : '';
-    if (!legs) { put('hero', `<div class="empty"><b>${S.from === S.to ? '출발역과 도착역이 같아요' : '이어지는 경로를 찾지 못했어요'}</b>역을 다시 골라 주세요.</div>`); put('board', ''); put('list', ''); return; }
+    if (!legs) { put('hero', `<div class="empty"><b>${S.from === S.to ? '출발역과 도착역이 같아요' : '이어지는 경로를 찾지 못했어요'}</b>역을 다시 골라 주세요.</div>`); put('board', ''); put('shuttle', ''); put('list', ''); return; }
     const ctx = { now, walk: S.walk, holiday, feeds: useLive ? feeds : [], nowMs: useLive ? nowMs : null };
-    const { opts, best } = plan(legs, { ...ctx, start, bestFrom: from, max: 7 + S.more + S.back });
+    const shIn = !holiday && S.to === SHUTTLE.station, shOut = !holiday && S.from === SHUTTLE.station, show = 7 + S.more + S.back;
+    let { opts, best } = plan(legs, { ...ctx, start, bestFrom: from, max: show + (shIn ? 8 : 0) });
+    if (shIn && opts.length) { best = CORE.shuttle(opts, SHUTTLE.in, S.sw, from) || best; opts = opts.slice(0, Math.max(show, opts.indexOf(best) + 2)); }
     const earlier = '<button type="button" class="more" data-go="back">지난 열차 보기</button>';
     if (!opts.length) {
       const n = plan(legs, { now: 0, start: 0, walk: S.walk, holiday: clock(nowMs + 864e5).holiday }).opts[0];
-      put('hero', `<div class="empty"><b>오늘은 끝까지 가는 열차가 없어요</b>${n ? `다음 첫 열차는 ${hhmm(n.dep)}, ${esc(stn(S.to))} 도착은 ${hhmm(n.arr)}예요.` : ''}</div>`); put('board', ''); put('list', tt ? earlier : ''); return;
+      put('hero', `<div class="empty"><b>오늘은 끝까지 가는 열차가 없어요</b>${n ? `다음 첫 열차는 ${hhmm(n.dep)}, ${esc(stn(S.to))} 도착은 ${hhmm(n.arr)}예요.` : ''}</div>`); put('board', ''); put('shuttle', ''); put('list', tt ? earlier : ''); return;
     }
     const o = opts.find(x => S.pick && (x.steps[0].sched ?? x.steps[0].no) === S.pick) || best, f = o.steps[0], wait = fl(o.dep) - fl(now), gone = f.kind === 'past';
     if (S.pick && S.at == null && !S.back && o.arr < now - 10) { S.pick = null; return draw(); } // 다 도착한 열차는 고정을 풀어요
@@ -86,7 +90,7 @@
     let h = gone ? `<p class="say"><span class="nb">${hhmm(o.dep)} ${esc(name)}</span>, <span class="nb">${o.arr > now ? '가는 중이에요' : '지난 열차예요'}</span></p>
       <p class="sub">${esc(stn(S.to))} <b>${hhmm(o.arr)}</b> ${o.arr > now ? `도착 예정, <b>${dur(Math.max(1, fl(o.arr) - fl(now)))} 남음</b>` : `도착, 총 ${dur(fl(o.arr) - fl(o.dep))}`}</p><div class="trip">`
       : `<p class="say">${f.kind === 'guess' ? '약 ' : ''}${hhmm(o.dep)} ${esc(LINES[f.leg.line][0])}${/\d호선|선$/.test(LINES[f.leg.line][0]) ? '을' : '를'} 타세요</p>
-      <p class="sub">${today && (S.at == null || wait >= 0) && wait < 60 ? `<b>${wait <= 0 ? '곧 출발' : dur(wait) + ' 뒤 출발'}</b>, ` : ''}${esc(stn(S.to))} ${guess ? '약 ' : ''}<b>${hhmm(o.arr)}</b> 도착, 총 ${dur(fl(o.arr) - fl(o.dep))}</p><div class="trip">`;
+      <p class="sub">${today && (S.at == null || wait >= 0) && wait < 60 ? `<b>${wait <= 0 ? '곧 출발' : dur(wait) + ' 뒤 출발'}</b>, ` : ''}${esc(stn(S.to))} ${guess ? '약 ' : ''}<b>${hhmm(o.arr)}</b> 도착${o.sh ? `, <b class="nb">${hhmm(o.sh.t)} 셔틀</b>` : `, 총 ${dur(fl(o.arr) - fl(o.dep))}`}</p><div class="trip">`;
     o.steps.forEach((s, i) => {
       const c = `style="--c:${LINES[s.leg.line][1]}"`, last = i === o.steps.length - 1;
       h += `<div class="tm">${hhmm(s.dep)}</div><div class="rail dot a" ${c}></div><div class="nm">${esc(stn(s.leg.from))}</div>
@@ -95,12 +99,34 @@
       if (!last) {
         const n = o.steps[i + 1], slack = fl(n.dep) - fl(s.arr) - S.walk, k = n.kind === 'guess' ? '' : slack <= 1 ? 'tight' : slack <= 6 ? 'good' : '';
         const line = n.kind === 'guess' ? '열차 시각 정보가 없는 노선이에요' : slack <= 0 ? '여유 없이 바로 타야 해요' : slack === 1 ? '여유 1분, 빠듯해요' : `승강장에서 ${slack}분 기다려요`;
-        h += `<div></div><div class="rail x"></div><div class="xfer ${k}"><b>${line}</b>걸어서 ${S.walk}분${n.kind === 'guess' ? ', 대기 4분으로 계산했어요' : ''}${n.next && slack <= 3 ? `. 놓치면 ${hhmm(n.next.dep)}${n.next.dest ? ' ' + esc(n.next.dest) + '행' : ''}` : ''}</div>`;
+        h += `<div></div><div class="rail x"></div><div class="xfer ${k}"><b>${line}</b>걸어서 ${S.walk}분${n.kind === 'guess' ? ', 대기 4분으로 계산했어요' : ''}${n.next && slack <= 3 ? `. 놓치면 ${hhmm(n.next.dep)}${n.next.dest ? ' ' + esc(n.next.dest) + '행' : ''}${o.sh && i === o.steps.length - 2 && o.sh.backup >= 0 ? `, 그래도 ${hhmm(o.sh.t)} 셔틀은 탈 수 있어요` : ''}` : ''}</div>`;
       }
     });
+    if (o.sh) {
+      const { t, slack, next } = o.sh, c = 'style="--c:var(--bus)"';
+      h += `<div></div><div class="rail x"></div><div class="xfer ${slack <= 1 ? 'tight' : slack <= 10 ? 'good' : ''}"><b>${slack <= 0 ? '여유 없이 바로 타야 해요' : slack === 1 ? '여유 1분, 빠듯해요' : `셔틀을 ${slack}분 기다려요`}</b>${SHUTTLE.exit}까지 걸어서 ${S.sw}분${slack <= 3 ? (next ? `. 놓치면 ${hhmm(next)}` : '. 마지막 셔틀이에요') : ''}</div>
+        <div class="tm">${hhmm(t)}</div><div class="rail dot" ${c}></div><div class="nm"><span class="tag" ${c}>셔틀</span> 출발</div>`;
+    }
     h += '</div>';
-    if (o.later && !gone) h += `<p class="note">${hhmm(o.later.dep)} 열차를 타도 도착 시각은 같아요. ${fl(o.later.dep) - fl(o.dep)}분 더 있다 나가도 돼요.</p>`;
+    if (shIn && !o.sh && o.arr + S.sw > SHUTTLE.in.at(-1) && o.arr < SHUTTLE.in.at(-1) + 90) h += `<p class="note">아침 셔틀은 ${hhmm(SHUTTLE.in.at(-1))}이 마지막이라 이 열차로는 못 타요.</p>`;
+    if (o.later && !gone && o.sh) h += `<p class="note">${hhmm(o.later.dep)} 열차도 같은 ${hhmm(o.sh.t)} 셔틀을 탈 수 있어요.${o.later.safe ? '' : ' 다만 갈아타는 시간이 빠듯해요.'}</p>`;
+    else if (o.later && !gone) h += `<p class="note">${hhmm(o.later.dep)} 열차를 타도 도착 시각은 같아요. ${fl(o.later.dep) - fl(o.dep)}분 더 있다 나가도 돼요.</p>`;
     put('hero', h);
+
+    // 선바위역 셔틀
+    const stp = (id, label, v) => `<div class="step"><span>${label}</span><button type="button" data-sh="${id}" data-d="-1" aria-label="${label} 1분 줄이기">−</button><output>${v}분</output><button type="button" data-sh="${id}" data-d="1" aria-label="${label} 1분 늘리기">+</button></div>`;
+    let sh = '';
+    if (shIn) {
+      const lastT = SHUTTLE.in.at(-1), ref0 = S.at ?? ck.min;
+      if (ref0 <= lastT) sh = `<h2>선바위역 셔틀</h2><p>${SHUTTLE.exit}에서 출발해요. 도로 사정에 따라 늦을 수 있어요.</p><ul class="chips">${SHUTTLE.in.map(t => `<li class="${o.sh?.t === t ? 'on' : t < now ? 'no' : ''}">${hhmm(t)}</li>`).join('')}</ul><div class="opts">${stp('sw', '셔틀까지 도보', S.sw)}</div>`;
+    } else if (shOut) {
+      const t1 = today ? ck.min : 0, list = SHUTTLE.out.filter(t => t >= t1 && t - t1 <= (today ? 600 : 1440));
+      if (list.length) sh = `<h2>퇴근 셔틀 타고 갈 때</h2><p>셔틀에서 내려 바로 이어 타는 열차예요. 누르면 위에 자세히 나와요.</p><ul class="next">${list.map(t => {
+        const at = t + S.sr + S.sw, p = plan(legs, { ...ctx, start: at, max: 4 }).best;
+        return p ? `<li class="${S.at === at ? 'on' : ''}"><button type="button" class="card" data-at="${at}"><strong>${hhmm(t)} 셔틀</strong>${hhmm(p.dep)} ${LINES[p.steps[0].leg.line][0]}<br><b>${hhmm(p.arr)}</b> ${esc(stn(S.to))} 도착</button></li>` : '';
+      }).join('')}</ul><div class="opts">${stp('sr', '셔틀 이동', S.sr)}${stp('sw', '승강장까지 도보', S.sw)}</div>`;
+    }
+    put('shuttle', sh);
 
     // 이미 환승역에 있을 때 보는 승강장 현황
     put('board', S.at != null || !today ? '' : legs.slice(1).map((l, i) => {
@@ -114,9 +140,9 @@
     const t0 = opts[0].dep, span = Math.max(...opts.map(x => x.arr)) - t0, pos = (a, b) => `left:${(a - t0) / span * 100}%;width:${Math.max(0, b - a) / span * 100}%`;
     put('list', `<h2>열차 비교</h2><p>${legs.length > 1 ? '빗금은 걷기, 붉은색은 승강장 대기예요. 누르면 위에 자세히 나와요.' : '누르면 위에 자세히 나와요.'}</p>${tt && tt.some(x => x.sched < start - .01) ? earlier : ''}<div id="rows">${opts.map(x => {
       const sl = x.steps.slice(1).map((s, i) => s.kind === 'guess' ? null : fl(s.dep) - fl(x.steps[i].arr) - S.walk), w = sl.every(v => v != null) ? sl.reduce((a, b) => a + b, 0) : null;
-      const past = x.steps[0].kind === 'past', m = past ? (x.arr > now ? '<em>이동 중</em>, ' : '지난 열차, ') : x === best ? '<em>추천</em>, ' : Math.min(...sl.filter(v => v != null), 9) <= 0 ? '<em class="t">환승 빠듯</em>, ' : '';
+      const past = x.steps[0].kind === 'past', m = past ? (x.arr > now ? '<em>이동 중</em>, ' : '지난 열차, ') : x === best ? '<em>추천</em>, ' : Math.min(...sl.filter(v => v != null), 9) <= 0 ? '<em class="t">환승 빠듯</em>, ' : '', bus = x.sh ? `<span class="ref"><span class="tag" style="--c:var(--bus)">셔틀</span> <b>${hhmm(x.sh.t)}</b> ${x.sh.slack <= 0 ? '<span class="late">바로 타야 해요</span>' : `${x.sh.slack}분 여유`}</span>` : '';
       return `<button type="button" class="opt${past ? ' gone' : ''}" aria-pressed="${x === o}" data-k="${esc(x.steps[0].sched ?? x.steps[0].no ?? '')}"><span class="h"><b>${hhmm(x.dep)} → ${hhmm(x.arr)}</b><span>${m}${legs.length > 1 && w != null ? `대기 ${w}분, ` : ''}총 ${dur(fl(x.arr) - fl(x.dep))}</span></span>
-        <span class="bar" style="display:block">${x.steps.map((s, i) => (i ? `<i class="w" style="${pos(x.steps[i - 1].arr, x.steps[i - 1].arr + S.walk)}"></i><i class="s" style="${pos(x.steps[i - 1].arr + S.walk, s.dep)}"></i>` : '') + `<i style="--c:${LINES[s.leg.line][1]};${pos(s.dep, s.arr)}"></i>`).join('')}</span>${x.steps.some(s => s.kind === 'live' && s.sched != null) ? `<span class="ref">시간표 ${x.steps.filter(s => s.sched != null).map(s => `${LINES[s.leg.line][0]} ${hhmm(s.sched)}`).join(', ')}</span>` : ''}</button>`;
+        <span class="bar" style="display:block">${x.steps.map((s, i) => (i ? `<i class="w" style="${pos(x.steps[i - 1].arr, x.steps[i - 1].arr + S.walk)}"></i><i class="s" style="${pos(x.steps[i - 1].arr + S.walk, s.dep)}"></i>` : '') + `<i style="--c:${LINES[s.leg.line][1]};${pos(s.dep, s.arr)}"></i>`).join('')}</span>${x.steps.some(s => s.kind === 'live' && s.sched != null) ? `<span class="ref">시간표 ${x.steps.filter(s => s.sched != null).map(s => `${LINES[s.leg.line][0]} ${hhmm(s.sched)}`).join(', ')}</span>` : ''}${bus}</button>`;
     }).join('')}</div>${tt && opts.length >= 7 + S.more ? '<button type="button" class="more" data-go="more">다음 열차 더 보기</button>' : ''}`);
     $('foot').textContent = guess ? '시간표가 없는 구간은 역당 평균 시간으로 계산한 예상치예요. 실시간을 연결하면 열차 시각이 반영돼요.' : 'GTX-A는 운영사 공식 시간표, 4호선은 공개 시간표(2026년 12월 24일 확인) 기준이에요.';
   }
@@ -150,6 +176,11 @@
   $('sug').addEventListener('click', e => { const l = e.target.closest('li'); if (l && field) choose(l.dataset.s); });
   $('form').addEventListener('submit', e => e.preventDefault());
   $('swap').addEventListener('click', () => { [S.from, S.to] = [S.to, S.from]; route(); });
+  $('shuttle').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.sh) { const k = b.dataset.sh, [lo, hi] = k === 'sw' ? [1, 15] : [3, 60]; S[k] = Math.min(hi, Math.max(lo, S[k] + +b.dataset.d)); keep(); draw(); }
+    else { S.at = +b.dataset.at; reset(); scrollTo(0, 0); }
+  });
   const walk = d => { S.walk = Math.min(20, Math.max(1, S.walk + d)); route(); };
   $('wm').addEventListener('click', () => walk(-1)); $('wp').addEventListener('click', () => walk(1));
   $('day').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const h = b.dataset.h === '1'; S.day = h === clock().holiday ? null : h; reset(); });

@@ -212,5 +212,21 @@
     const min = Math.min(...cand.map(o => Math.floor(o.arr))), best = cand.filter(o => Math.floor(o.arr) === min).at(-1);
     return { opts, best, lists };
   }
-  g.CORE = { STATIONS, linesAt, findRoute, clock, hhmm, plan, trainsFor, schedule, liveTrains, linePath, norm };
+  /* 도착 뒤 셔틀을 이어 붙이고 추천을 고릅니다. 가장 이른 셔틀을 타는 열차 중
+     셔틀까지 2분 이상 남고, 환승 여유가 있거나 환승을 한 번 놓쳐도 되는 가장 늦은 열차. 없으면 가장 이른 열차. 1시간 넘게 기다리는 셔틀은 붙이지 않아요 */
+  function shuttle(opts, times, walk, from) {
+    const f = m => Math.floor(m + 1e-6);
+    for (const o of opts) {
+      const ready = f(o.arr) + walk, k = times.findIndex(t => t >= ready);
+      o.sh = k >= 0 && times[k] - ready <= 60 ? { t: times[k], slack: times[k] - ready, next: times[k + 1] } : null;
+      const z = o.steps.at(-1); // 마지막 환승을 놓쳐도 다음 열차로 같은 셔틀을 탈 수 있는지
+      if (o.sh) o.sh.backup = z.next && z.slack != null ? o.sh.t - f(z.next.arr) - walk : -1;
+      o.safe = o.sh && o.sh.slack >= 2 && (o.sh.backup >= 2 || o.steps.every(s => s.slack == null || s.kind === 'guess' || s.slack >= 1));
+    }
+    const c = opts.filter(o => o.sh && o.dep >= from - .01); if (!c.length) return null;
+    const t = Math.min(...c.map(o => o.sh.t)), same = c.filter(o => o.sh.t === t), best = same.filter(o => o.safe).at(-1) || same[0];
+    for (const o of opts) o.later = o.sh ? opts.filter(p => p.dep > o.dep && p.sh?.t === o.sh.t).at(-1) : o.later;
+    return best;
+  }
+  g.CORE = { shuttle, STATIONS, linesAt, findRoute, clock, hhmm, plan, trainsFor, schedule, liveTrains, linePath, norm };
 })(typeof window === 'undefined' ? globalThis : window);

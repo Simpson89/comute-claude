@@ -92,3 +92,4 @@ details p{font-size:15px;color:var(--mute)}a{color:inherit}
 footer{margin:20px 0 40px;font-size:13px;color:var(--mute)}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .nb{white-space:nowrap}
+.next b{color:var(--ink);font-weight:600}

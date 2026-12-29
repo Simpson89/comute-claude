@@ -47,6 +47,7 @@
   }
 
   const where = t => t.at ? `지금 ${esc(stn(t.at))} 부근` : '';
+  const num = t => t.no ? `<br>열차번호 <b>${esc(t.no)}</b>` : ''; // 실시간으로 잡힌 열차만 번호가 있어요
   const state = (t, now) => t.kind === 'past' ? (t.at ? `<span class="${t.diff >= 2 ? 'late' : 'fine'}">${t.diff >= 2 ? `${t.diff}분 늦게 가는 중` : '정시로 가는 중'}</span>` : t.arr > now ? '시간표대로면 이동 중' : '')
     : t.kind === 'live' ? (t.diff >= 2 ? `<span class="late">${t.diff}분 지연</span>` : t.diff != null && t.diff > -2 ? '<span class="fine">정시 운행</span>' : '<span class="fine">실시간</span>')
     : t.kind === 'guess' ? '예상 시각' : t.diff >= 3 ? `<span class="late">${t.diff}분쯤 늦게 오는 중</span>` : '';
@@ -85,7 +86,7 @@
     o.steps.forEach((s, i) => {
       const c = `style="--c:${LINES[s.leg.line][1]}"`, last = i === o.steps.length - 1;
       h += `<div class="tm">${hhmm(s.dep)}</div><div class="rail dot a" ${c}></div><div class="nm">${esc(stn(s.leg.from))}</div>
-        <div></div><div class="rail" ${c}></div><div class="mid">${tag(s.leg.line)}<b>${s.dest ? esc(s.dest) + '행' : ''}</b> ${[dur(s.leg.min), `${s.leg.path.length - 1}개 역`].join(', ')}${state(s, now) || where(s) ? `<br>${[state(s, now), where(s)].filter(Boolean).join(', ')}` : ''}</div>
+        <div></div><div class="rail" ${c}></div><div class="mid">${tag(s.leg.line)}<b>${s.dest ? esc(s.dest) + '행' : ''}</b> ${[dur(s.leg.min), `${s.leg.path.length - 1}개 역`].join(', ')}${state(s, now) || where(s) ? `<br>${[state(s, now), where(s)].filter(Boolean).join(', ')}` : ''}${num(s)}</div>
         <div class="tm">${hhmm(s.arr)}</div><div class="rail dot z" ${c}></div><div class="nm">${esc(stn(s.leg.to))}</div>`;
       if (!last) {
         const n = o.steps[i + 1], slack = fl(n.dep) - fl(s.arr) - S.walk, k = n.kind === 'guess' ? '' : slack <= 1 ? 'tight' : slack <= 6 ? 'good' : '';
@@ -102,7 +103,7 @@
       const t = trainsFor(l, { ...ctx, now: ck.min, feed: ctx.feeds[i + 1] }).filter(x => x.dep >= ck.min - .5).slice(0, 4); if (!t.length) return '';
       return `<h2>지금 ${esc(stn(l.from))}이라면</h2><p>${LINES[l.line][0]}까지 ${S.walk}분 걸어서 탈 수 있는 열차</p><ul class="next">${t.map(x => {
         const m = fl(x.dep) - fl(ck.min), can = m - S.walk;
-        return `<li class="${can < 0 ? 'no' : ''}"><strong>${m <= 0 ? '곧 도착' : m + '분 뒤'}</strong>${hhmm(x.dep)}${x.dest ? ' ' + esc(x.dest) + '행' : ''}<br>${can < 0 ? '못 타요' : can <= 1 ? '<span class="late">서둘러야 타요</span>' : `<span class="fine">${can}분 여유</span>`}${x.at ? `<br>${where(x)}` : ''}</li>`;
+        return `<li class="${can < 0 ? 'no' : ''}"><strong>${m <= 0 ? '곧 도착' : m + '분 뒤'}</strong>${hhmm(x.dep)}${x.dest ? ' ' + esc(x.dest) + '행' : ''}<br>${can < 0 ? '못 타요' : can <= 1 ? '<span class="late">서둘러야 타요</span>' : `<span class="fine">${can}분 여유</span>`}${x.at ? `<br>${where(x)}` : ''}${num(x)}</li>`;
       }).join('')}</ul>`;
     }).join('');
 

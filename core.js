@@ -73,6 +73,13 @@
   }
   const kst = s => { const t = Date.parse(String(s).replace(' ', 'T') + '+09:00'); return isNaN(t) ? null : t; };
 
+  // 응답에 같은 열차가 여러 번 들어오면 가장 최근 위치만 씁니다
+  function latest(rows) {
+    const m = new Map();
+    for (const r of rows || []) { const k = r.subwayId + r.trainNo, o = m.get(k); if (!o || r.recptnDt >= o.recptnDt) m.set(k, r); }
+    return [...m.values()];
+  }
+
   // 위치·도착 응답을 leg.from 도착 예정(분)으로 바꿉니다.
   function liveTrains(leg, feed, nowMs) {
     if (!feed) return [];
@@ -81,7 +88,7 @@
       const p = linePath(L, at, dest, updn); if (!p) return null;
       const i = p.indexOf(leg.from), j = p.indexOf(leg.to, i + 1); return i >= 0 && j > i ? p.slice(0, i + 1) : null;
     };
-    for (const r of feed.position || []) {
+    for (const r of latest(feed.position)) {
       if (r.subwayId !== id || r.directAt === '7') continue;
       const at = norm(r.statnNm, L), dest = norm(r.statnTnm, L), updn = +r.updnLine;
       if (L === '2' && updn !== leg.updn) continue;
@@ -110,7 +117,7 @@
   // 이미 leg.from을 떠난 열차가 leg.to에 닿을 예상 시각
   function ridingTrains(leg, feed, nowMs) {
     const now = clock(nowMs).min, L = leg.line, out = [];
-    for (const r of feed?.position || []) {
+    for (const r of latest(feed?.position)) {
       if (r.subwayId !== LINES[L][2] || r.directAt === '7') continue;
       const at = norm(r.statnNm, L), dest = norm(r.statnTnm, L), k = leg.path.indexOf(at), st = r.trainSttus, ts = kst(r.recptnDt);
       if (k < 0 || !ts || nowMs - ts > 15 * 6e4) continue;
@@ -130,36 +137,51 @@
       const i = t.from.indexOf(leg.from), j = t.to.indexOf(leg.to); if (i < 0 || j < 0) continue;
       const p = linePath(t.line, t.from[0], t.to.at(-1)); if (p.indexOf(leg.from) >= p.indexOf(leg.to)) continue;
       const d = p.indexOf(leg.from) <= p.indexOf(t.at) ? -pathMin(t.line, p.slice(p.indexOf(leg.from), p.indexOf(t.at) + 1)) : pathMin(t.line, p.slice(p.indexOf(t.at), p.indexOf(leg.from) + 1));
-      return ((holiday && t.hd) || t.wd).filter(x => p.indexOf(x.dest) >= p.indexOf(leg.to)).map(x => ({ sched: x.t + d, dest: x.dest }));
+      const seen = {}, all = ((holiday && t.hd) || t.wd).map(x => {
+        const n = holiday && t.hd ? null : t.no?.[x.dest], i = seen[x.dest] = (seen[x.dest] ?? -1) + 1;
+        return { ...x, no: n && x.t <= n[1] ? String(n[0] + 2 * i) : null };
+      });
+      return all.filter(x => p.indexOf(x.dest) >= p.indexOf(leg.to)).map(x => ({ sched: x.t + d, dest: x.dest, plan: x.no }));
     }
     return null;
   }
 
-  const NEAR = 15; // 이 안(분)으로 들어온 열차부터 실시간 예상을 출발 시각으로 씁니다
+  /* 실시간 열차를 시간표 열차에 짝짓습니다. 열차번호를 알면 번호로, 모르면 순서를 지키며 붙입니다.
+     열차는 시간표보다 일찍 가지 않으므로 '일찍 온 것'으로 보이는 짝에는 큰 벌점을 줍니다. */
+  function align(sc, live, of) {
+    const pair = {}, used = {};
+    live.forEach((t, j) => { const i = sc.findIndex(s => s.plan && s.plan === t.no), d = i < 0 ? 99 : of(t) - sc[i].sched; if (d > -4 && d < 40) { pair[i] = j; used[j] = 1; } });
+    const S = sc.map((s, i) => i).filter(i => !(i in pair)), J = live.map((t, j) => j).filter(j => !used[j]).sort((a, b) => of(live[a]) - of(live[b]));
+    const cost = (i, j) => { const d = of(live[j]) - sc[i].sched; return sc[i].dest !== live[j].dest || d > 15 || d < -4 ? 99 : d >= -1 ? Math.max(0, d) : 3 - 5 * (d + 1); };
+    const n = S.length, m = J.length, D = Array.from({ length: n + 1 }, () => Array(m + 1).fill(0)), W = D.map(x => x.slice());
+    for (let b = 1; b <= m; b++) { D[0][b] = b * 16; W[0][b] = 2; }
+    for (let a = 1; a <= n; a++) for (let b = 1; b <= m; b++) {
+      const o = [D[a - 1][b - 1] + cost(S[a - 1], J[b - 1]), D[a - 1][b], D[a][b - 1] + 16], k = o.indexOf(Math.min(...o)); D[a][b] = o[k]; W[a][b] = k;
+    }
+    for (let a = n, b = m; a > 0 && b > 0;) { const k = W[a][b]; if (k === 0) { pair[S[a - 1]] = J[b - 1]; a--; b--; } else if (k === 1) a--; else b--; }
+    return pair;
+  }
+
   function trainsFor(leg, { now, nowMs, holiday, feed, since = now }) {
     const live = nowMs == null ? [] : liveTrains(leg, feed, nowMs), sc = schedule(leg, holiday);
     const mk = (o, dep) => ({ ...o, dep, arr: dep + leg.min });
     if (!sc) return live.map(t => mk({ kind: 'live', dest: t.dest, at: t.at, no: t.no, express: t.express }, t.eta));
-    const pairs = [];
-    sc.forEach((s, i) => { if (s.sched > now - 12) live.forEach((t, j) => { const d = Math.abs(t.eta - s.sched); if (d <= 5 && t.dest === s.dest) pairs.push([d, i, j]); }); });
-    const si = {}, lj = {};
-    pairs.sort((a, b) => a[0] - b[0]).forEach(([, i, j]) => { if (!(i in si) && !(j in lj)) { si[i] = live[j]; lj[j] = 1; } });
-    const out = [], gone = sc.map((s, i) => i).filter(i => !(i in si) && sc[i].sched < now && sc[i].sched >= since - 1e-6);
+    const lo = sc.findIndex(s => s.sched > now - 40), win = lo < 0 ? [] : sc.slice(lo), si = {}, hit = {};
+    for (const [i, j] of Object.entries(align(win, live, t => t.eta))) { si[+i + lo] = live[j]; hit[j] = 1; }
+    const out = [], rl = nowMs == null ? [] : ridingTrains(leg, feed, nowMs), from = Math.min(since, now - leg.min - 20);
     // 지난 열차 중 아직 달리는 열차는 실제 위치로 도착 시각을 보정합니다
-    const ride = {}, used = {}, rl = nowMs == null ? [] : ridingTrains(leg, feed, nowMs);
-    gone.flatMap(i => rl.map((t, j) => [Math.abs(t.arr - sc[i].sched - leg.min), i, j])).filter(([d, i, j]) => d <= 5 && rl[j].dest === sc[i].dest)
-      .sort((a, b) => a[0] - b[0]).forEach(([, i, j]) => { if (!(i in ride) && !(j in used)) { ride[i] = rl[j]; used[j] = 1; } });
-    for (const i of gone) {
-      const s = sc[i], t = ride[i], o = { kind: 'past', dest: s.dest, sched: s.sched, dep: s.sched, arr: s.sched + leg.min };
+    const gone = sc.filter((s, i) => !(i in si) && s.sched < now && s.sched >= from - 1e-6), ride = align(gone, rl, t => t.arr - leg.min);
+    gone.forEach((s, g) => {
+      if (s.sched < since - 1e-6) return;
+      const t = rl[ride[g]], o = { kind: 'past', dest: s.dest, sched: s.sched, dep: s.sched, arr: s.sched + leg.min };
       out.push(t ? { ...o, arr: Math.max(t.arr, now), at: t.at, no: t.no, diff: Math.round(t.arr - o.arr) } : o);
-    }
+    });
     sc.forEach((s, i) => {
       const t = si[i];
       if (!t) { if (s.sched >= now) out.push(mk({ kind: 'time', dest: s.dest, sched: s.sched }, s.sched)); return; }
-      const diff = Math.round(t.eta - s.sched), near = t.eta - now <= NEAR, o = { dest: s.dest, sched: s.sched, at: t.at, no: t.no, diff };
-      if (near) out.push(mk({ ...o, kind: 'live' }, Math.max(t.eta, s.sched - 1, now))); else out.push(mk({ ...o, kind: 'time' }, s.sched));
+      out.push(mk({ kind: 'live', dest: s.dest, sched: s.sched, at: t.at, no: t.no, diff: Math.max(0, Math.round(t.eta - s.sched)) }, Math.max(t.eta, s.sched, now)));
     });
-    live.forEach((t, j) => { if (!(j in lj) && t.eta - now <= NEAR) out.push(mk({ kind: 'live', dest: t.dest, at: t.at, no: t.no }, t.eta)); });
+    live.forEach((t, j) => { if (!hit[j]) out.push(mk({ kind: 'live', dest: t.dest, at: t.at, no: t.no }, t.eta)); });
     return out.sort((a, b) => a.dep - b.dep);
   }
 

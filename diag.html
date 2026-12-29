@@ -1,6 +1,6 @@
 <!DOCTYPE html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>실시간 점검</title>
 <pre id="o" style="font:13px/1.5 monospace;white-space:pre-wrap">불러오는 중</pre>
-<script src="config.js"></script><script src="data.js"></script><script src="core.js"></script><script>
+<script>for(const f of ['config','data','core'])document.write(`<script src="${f}.js?t=${Date.now()}"><\/script>`)</script><script>
 // 서울시 원본 응답과 앱 계산을 나란히 보는 점검용 화면
 (async()=>{const q=new URLSearchParams(location.search),line=q.get('line')||'4호선',st=q.get('st')||'서울',ud=q.get('ud')||'1';
 const g=async(t,x)=>{try{const r=await fetch(`${LIVE_URL}/?type=${t}&q=${encodeURIComponent(x)}`);const j=await r.json();return j.rows||[j]}catch(e){return [{error:e.message}]}};

@@ -88,8 +88,10 @@
       const p = linePath(L, at, dest, updn); if (!p) return null;
       const i = p.indexOf(leg.from), j = p.indexOf(leg.to, i + 1); return i >= 0 && j > i ? p.slice(0, i + 1) : null;
     };
+    const left = new Map(); // 이미 이 역을 떠난 열차
     for (const r of latest(feed.position)) {
       if (r.subwayId !== id || r.directAt === '7') continue;
+      if (L !== '2') { const at0 = leg.path.indexOf(norm(r.statnNm, L)); if (at0 > 0 || (at0 === 0 && r.trainSttus === '2')) left.set(r.trainNo, kst(r.recptnDt)); }
       const at = norm(r.statnNm, L), dest = norm(r.statnTnm, L), updn = +r.updnLine;
       if (L === '2' && updn !== leg.updn) continue;
       const p = serves(at, L === '2' && !adj['2'][dest] ? '성수' : dest, L === '2' ? updn : null); if (!p) continue;
@@ -98,14 +100,18 @@
       if (r.trainSttus === '3' ) eta += 1.2; else if (r.trainSttus === '0') eta += .3; else if (r.trainSttus === '2' && p.length > 1) eta -= .2;
       if (p.length === 1 && r.trainSttus === '2') continue; // 이미 출발
       eta -= (nowMs - ts) / 6e4; if (eta < -1.5) continue;
-      byNo.set(r.trainNo, { no: r.trainNo, eta: now + Math.max(0, eta), dest, at, stops: p.length - 1, express: r.directAt === '1' });
+      byNo.set(r.trainNo, { no: r.trainNo, eta: now + Math.max(0, eta), dest, at, ts, stops: p.length - 1, express: r.directAt === '1' });
     }
     for (const r of feed.arrival || []) {
       if (r.subwayId !== id) continue;
       const dest = norm(r.bstatnNm, L), at = norm(r.arvlMsg3, L);
       if (L === '2' ? (r.updnLine === '내선' ? 0 : 1) !== leg.updn : !serves(leg.from, dest)) continue;
       const ts = kst(r.recptnDt); if (!ts || nowMs - ts > 10 * 6e4) continue;
+      if (left.get(r.btrainNo) >= ts) continue;
       const age = (nowMs - ts) / 6e4, sec = +r.barvlDt, cur = byNo.get(r.btrainNo); let eta;
+      // 위치 정보가 더 최근이고 이 역에 더 가까우면 도착 정보로 덮어쓰지 않습니다
+      const back = L === '2' ? null : linePath(L, at, leg.from);
+      if (cur && cur.ts > ts && (!back || back.length - 1 > cur.stops)) continue;
       if (sec > 0) eta = sec / 60 - age; else if (r.arvlCd === '0' || r.arvlCd === '1') eta = -age; else if (r.arvlCd === '2') { byNo.delete(r.btrainNo); continue; }
       else if (['3', '4', '5'].includes(r.arvlCd)) eta = 1.8 - age; else continue;
       if (eta < -1.2) { byNo.delete(r.btrainNo); continue; }

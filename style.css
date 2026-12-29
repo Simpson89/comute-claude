@@ -100,3 +100,6 @@ footer{margin:20px 0 40px;font-size:13px;color:var(--mute)}
 section:empty{margin-top:0!important}
 .opt .ref b{font-size:13px;color:var(--ink)}.opt .ref .tag{font-size:13px}
 .next li.on{box-shadow:inset 0 0 0 2px var(--bus)}
+.pre{display:flex;gap:8px;margin-top:10px}
+.pre button{flex:1;padding:0 8px;font-weight:600;white-space:nowrap;color:var(--mute);background:none;box-shadow:inset 0 0 0 1px var(--line)}
+.pre button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:700;box-shadow:none}

@@ -86,7 +86,9 @@
   // 특별 케이스: 선바위역 통근 셔틀(평일, 2026년 4월 1일부터). in: 선바위역 6번 출구 출발, out: 선바위역 방면 출발
   const HM = s => T(s).map(x => { const [h, m] = x.split(':'); return h * 60 + +m; });
   const SHUTTLE = { station: '선바위', exit: '6번 출구', in: HM('7:50 8:00 8:15 8:35 8:45 9:10'), out: HM('17:40 18:10 18:15 18:45') };
+  // 자주 가는 경로 버튼. 돌아오는 방향일 때는 자동으로 뒤집혀요
+  const PRESETS = [['킨텍스', '선바위'], ['서울역', '선바위']];
   // 실시간 도착 API가 요구하는 역 이름
   const ARR_NAME = { '서울역': '서울', '총신대입구': '총신대입구(이수)', '천호': '천호(풍납토성)', '몽촌토성': '몽촌토성(평화의문)', '공릉': '공릉(서울산업대입구)', '대모산입구': '대모산', '남한산성입구': '남한산성입구(성남법원, 검찰청)', '응암': '응암순환(상선)', '신촌(경의중앙)': '신촌(경의.중앙선)', '양평(경의중앙)': '양평' };
-  g.DATA = { SHUTTLE, LINES, SEQ, EDGE, TT, HOLIDAYS, ARR_NAME };
+  g.DATA = { PRESETS, SHUTTLE, LINES, SEQ, EDGE, TT, HOLIDAYS, ARR_NAME };
 })(typeof window === 'undefined' ? globalThis : window);

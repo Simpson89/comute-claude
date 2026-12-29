@@ -1,5 +1,5 @@
 {
-  const { STATIONS, linesAt, findRoute, clock, hhmm, plan, trainsFor, norm } = CORE, { LINES, ARR_NAME, SHUTTLE } = DATA;
+  const { STATIONS, linesAt, findRoute, clock, hhmm, plan, trainsFor, norm } = CORE, { LINES, ARR_NAME, SHUTTLE, PRESETS } = DATA;
   const $ = i => document.getElementById(i), REFRESH = 20;
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { } } };
@@ -17,10 +17,13 @@
   const dur = m => { m = Math.round(m); return m >= 60 ? `${Math.floor(m / 60)}시간${m % 60 ? ' ' + m % 60 + '분' : ''}` : `${m}분`; };
   const fl = m => Math.floor(m + 1e-6);
 
+  const put = (id, h) => { const e = $(id); if (e._h !== h) { e._h = h; e.innerHTML = h; } }; // 바뀐 곳만 다시 그려요
   const keep = () => store.set('trip', JSON.stringify({ from: S.from, to: S.to, walk: S.walk, sw: S.sw, sr: S.sr }));
   function route() {
     legs = findRoute(S.from, S.to, S.walk); feeds = []; fetched = 0; S.pick = null; S.back = S.more = 0;
     $('from').value = bare(S.from); $('to').value = bare(S.to); $('walk').textContent = S.walk + '분';
+    const back = PRESETS.some(([, b]) => b === S.from);
+    put('pre', PRESETS.map(p => { const [a, b] = back ? [p[1], p[0]] : p; return `<button type="button" data-a="${esc(a)}" data-b="${esc(b)}" aria-pressed="${S.from === a && S.to === b}">${esc(bare(a))} → ${esc(bare(b))}</button>`; }).join(''));
     const c = legs ? [LINES[legs[0].line][1], LINES[legs.at(-1).line][1]] : ['#8a909c', '#8a909c'];
     document.documentElement.style.setProperty('--c1', c[0]); document.documentElement.style.setProperty('--c2', c[1]);
     keep();
@@ -56,7 +59,6 @@
   const state = (t, now, on) => t.kind === 'live' ? (t.sched != null ? `${late(t.diff)}, ${ref(t)}` : '<span class="fine">실시간</span>')
     : t.kind === 'past' ? (t.at ? late(t.diff) : t.arr > now ? '시간표대로면 이동 중' : '')
     : t.kind === 'guess' ? '예상 시각' : on ? '시간표 시각, 위치 정보 전' : '';
-  const put = (id, h) => { const e = $(id); if (e._h !== h) { e._h = h; e.innerHTML = h; } }; // 바뀐 곳만 다시 그려요
 
   function draw() {
     const nowMs = Date.now(), ck = clock(nowMs), holiday = S.day ?? ck.holiday, from = S.at ?? ck.min, today = S.day == null;
@@ -175,6 +177,7 @@
   $('sug').addEventListener('pointerdown', e => e.preventDefault());
   $('sug').addEventListener('click', e => { const l = e.target.closest('li'); if (l && field) choose(l.dataset.s); });
   $('form').addEventListener('submit', e => e.preventDefault());
+  $('pre').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.from = b.dataset.a; S.to = b.dataset.b; route(); });
   $('swap').addEventListener('click', () => { [S.from, S.to] = [S.to, S.from]; route(); });
   $('shuttle').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;

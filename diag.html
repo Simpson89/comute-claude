@@ -1,0 +1,12 @@
+<!DOCTYPE html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>실시간 점검</title>
+<pre id="o" style="font:13px/1.5 monospace;white-space:pre-wrap">불러오는 중</pre>
+<script src="config.js"></script><script src="data.js"></script><script src="core.js"></script><script>
+// 서울시 원본 응답과 앱 계산을 나란히 보는 점검용 화면
+(async()=>{const q=new URLSearchParams(location.search),line=q.get('line')||'4호선',st=q.get('st')||'서울',ud=q.get('ud')||'1';
+const g=async(t,x)=>{try{const r=await fetch(`${LIVE_URL}/?type=${t}&q=${encodeURIComponent(x)}`);const j=await r.json();return j.rows||[j]}catch(e){return [{error:e.message}]}};
+const [p,a]=await Promise.all([g('position',line),g('arrival',st)]),now=Date.now(),s=['지금 '+new Date(now).toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul',hour12:false}),'','[위치] 번호 역 상태(0진입1도착2출발3전역출발) 행선 생성시각'];
+for(const r of p)if(r.error||r.updnLine===ud)s.push(r.error||[r.trainNo,r.statnNm,r.trainSttus,r.statnTnm,r.recptnDt,'급'+r.directAt,'막'+r.lstcarAt].join(' '));
+s.push('','[도착] 번호 방향 행선 초 메시지 위치 코드 생성시각');for(const r of a)if(r.error||line!=='4호선'||r.subwayId==='1004')s.push(r.error||[r.subwayId,r.btrainNo,r.updnLine,r.bstatnNm,r.barvlDt,r.arvlMsg2,r.arvlMsg3,r.arvlCd,r.recptnDt].join(' '));
+if(line==='4호선'){const leg=CORE.findRoute('서울역','선바위',4)[0],c=CORE.clock(now);s.push('','[앱 계산] 서울역');for(const t of CORE.trainsFor(leg,{now:c.min,nowMs:now,holiday:c.holiday,feed:{position:p,arrival:a}}).slice(0,8))s.push([CORE.hhmm(t.dep),t.kind,t.no,t.at,t.dest,'표'+(t.sched?CORE.hhmm(t.sched):'-'),'차'+t.diff].join(' '))}
+document.getElementById('o').textContent=s.join('\n')})();
+</script></html>
